@@ -1,5 +1,3 @@
-import * as eventUtils from "../../common/event-utils";
-import { getMaxWidth } from "../../common/dom";
 import type { MenuEvent } from "../ebay-menu/component";
 import type { WithNormalizedProps } from "../../global";
 
@@ -21,6 +19,8 @@ interface State {
 class Breadcrumbs extends Marko.Component<Input, State> {
     declare cachedWidths: number[];
     declare newInput: boolean;
+    declare availableWidth: number | undefined;
+    declare resizeObserver: ResizeObserver | undefined;
 
     handleClick(originalEvent: KeyboardEvent) {
         this.emit("select", { originalEvent, el: originalEvent?.target });
@@ -35,11 +35,18 @@ class Breadcrumbs extends Marko.Component<Input, State> {
     }
 
     onMount() {
-        this._calculateMaxItems();
-        this.subscribeTo(eventUtils.resizeUtil).on(
-            "resize",
-            this._calculateMaxItems.bind(this),
-        );
+        this.resizeObserver = new ResizeObserver(([entry]) => {
+            const width = Math.floor(entry.contentRect.width);
+            if (width === this.availableWidth) return;
+
+            this.availableWidth = width;
+            this._calculateMaxItems();
+        });
+        this.resizeObserver.observe(this.getEl("root") as HTMLElement);
+    }
+
+    onDestroy() {
+        this.resizeObserver?.disconnect();
     }
 
     onInput(input: Input) {
@@ -87,13 +94,13 @@ class Breadcrumbs extends Marko.Component<Input, State> {
     _calculateMaxItems() {
         const { input, state } = this;
         const items = [...(input.item ?? [])];
+        const maxWidth = this.availableWidth;
 
-        if (!items.some((item) => !item.type)) {
+        if (!maxWidth || !items.some((item) => !item.type)) {
             return;
         }
 
         const itemContainer = this.getEl("items") as HTMLElement;
-        const maxWidth = getMaxWidth(itemContainer);
         const lastItemIndex = itemContainer.children.length - 1;
 
         const itemWidths = this._getItemWidths(itemContainer);
